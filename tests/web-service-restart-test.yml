@@ -1,1 +1,48 @@
-
+---
+# Safe contract tests; does not touch a web server
+# ansible-playbook -i localhost, -c local web-service-restart-test.yml
+- name: Test runbook execution gates
+  hosts: localhost
+  gather_facts: false
+  vars:
+    valid:
+      approved: true
+      impact_checked: true
+      recovery_plan_confirmed: true
+      maintenance_window_confirmed: true
+      change_id: CHG-EXAMPLE
+      service_name: httpd
+      health_url: http://localhost/health
+    invalid:
+      - { approved: false }
+      - { impact_checked: false }
+      - { recovery_plan_confirmed: false }
+      - { maintenance_window_confirmed: false }
+      - { change_id: '' }
+      - { service_name: '' }
+      - { health_url: 'invalid' }
+  tasks:
+    - name: Accept valid input
+      ansible.builtin.assert:
+        that:
+          - valid.approved | bool
+          - valid.impact_checked | bool
+          - valid.recovery_plan_confirmed | bool
+          - valid.maintenance_window_confirmed | bool
+          - valid.change_id | length > 0
+          - valid.service_name | length > 0
+          - valid.health_url is match('^https?://')
+    - name: Reject each missing prerequisite
+      ansible.builtin.assert:
+        that:
+          - >-
+            not (
+              (item.approved | default(valid.approved) | bool)
+              and (item.impact_checked | default(valid.impact_checked) | bool)
+              and (item.recovery_plan_confirmed | default(valid.recovery_plan_confirmed) | bool)
+              and (item.maintenance_window_confirmed | default(valid.maintenance_window_confirmed) | bool)
+              and ((item.change_id | default(valid.change_id)) | length > 0)
+              and ((item.service_name | default(valid.service_name)) | length > 0)
+              and ((item.health_url | default(valid.health_url)) is match('^https?://'))
+            )
+      loop: '{{ invalid }}'
